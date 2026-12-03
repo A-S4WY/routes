@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthLayout from '../components/AuthLayout.jsx'
-import { passengerSignup } from '../../api/user.ts'
+import { adminSignup } from '../../api/user.ts'
 
 export default function Signup() {
   const navigate = useNavigate()
@@ -16,11 +16,14 @@ export default function Signup() {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    const passengerInfo = {
+    const userInfo = {
+      // TODO: Get the rest of the user information.
+      name: username,
+      id: username,
       email: email,
-      // TODO: Get the rest of the passenger information.
+      phoneNumber: "01001234567",
     }
-    const response = await passengerSignup(username, password, passengerInfo)
+    const response = await adminSignup(username, password, userInfo)
     const bodyJson = await response.json()
     if (response.status === 201) {
       navigate('/login')

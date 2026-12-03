@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthLayout from '../components/AuthLayout.jsx'
-import { passengerLogin } from '../../api/auth.ts'
+import { userLogin } from '../../api/auth.ts'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -13,11 +13,12 @@ export default function Login() {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    const response = await passengerLogin(username, password)
+    const response = await userLogin(username, password)
     const bodyJson = await response.json()
     if (response.status === 201) {
-      navigate('/dashboard')
       console.log('Login successful:', bodyJson)
+      localStorage.setItem('access_token', bodyJson.access_token)
+      navigate('/dashboard')
     }
     else {
       console.error('login failed:', bodyJson)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Sidebar from '../components/Sidebar.jsx'
 import Modal from '../components/Modal.jsx'
@@ -7,6 +7,8 @@ import { TextField, SelectField, RequiredNote } from '../components/FormFields.j
 import { PencilIcon, TrashIcon } from '../components/Icons.jsx'
 import { USER_TYPES } from '../data/users.js'
 import { usersStore, useCollection } from '../data/store.js'
+import { UserInfo, deleteUser as deleteUserRequest, getUsers, passengerSignup, driverSignup, supervisorSignup, updateUser } from '../../api/user.ts'
+import { SKIP_BACKEND } from '../../api/defs.ts'
 import '../dashboard.css'
 import '../route-setup.css'
 import '../fleet.css'
@@ -71,6 +73,40 @@ export default function Users() {
   const [modal, setModal] = useState(null)
   const [form, setForm] = useState(emptyUser('passenger'))
 
+  async function loadUsers() {
+    setUsers([])
+    const response = await getUsers()
+    if (response === SKIP_BACKEND) {
+      console.error('Backend API is not configured. Skipping user load.')
+      return
+    }
+    if (!response.ok) {
+      console.error(`Failed to load users (${response.status}).`)
+      return
+    }
+
+    const data = await response.json()
+
+    const roleTypes = { P: 'passenger', D: 'driver', S: 'supervisor' }
+    const collection = data.map((user) => {
+      const type = roleTypes[user.role]
+      return {
+        id: user.uuid,
+        type,
+        name: user.name,
+        email: user.email,
+        phone: user.phoneNumber ?? '',
+        status: user.status,
+        otherId: user.id ?? '',
+      }
+    })
+    setUsers(collection)
+  }
+
+  useEffect(() => {
+    loadUsers()
+  }, [setUsers])
+
   const query = search.trim().toLowerCase()
   const visible = users.filter((u) =>
     (!typeFilter || u.type === typeFilter.value) &&
@@ -103,7 +139,7 @@ export default function Users() {
     setModal({ kind: 'edit', id: user?.id ?? null })
   }
 
-  function saveUser() {
+  async function saveUser() {
     const data = {
       type: form.type,
       name: form.name.trim(),
@@ -112,18 +148,47 @@ export default function Users() {
       status: isPassenger ? form.status : null,
       otherId: form.otherId.trim(),
     }
-    // TODO: send to backend once a users endpoint exists.
-    setUsers((all) =>
-      modal.id
-        ? all.map((u) => (u.id === modal.id ? { ...data, id: u.id } : u))
-        : [...all, { ...data, id: crypto.randomUUID() }],
-    )
+    if (modal.id) {
+      const userInfo = new UserInfo(data.email, data.name, data.otherId, data.phone, form.status ?? 'unsubscribed')
+      const response = await updateUser(modal.id, userInfo)
+      if (response === SKIP_BACKEND) {
+        console.error('Backend API is not configured.')
+        return
+      }
+      if (!response.ok) {
+        console.error(`Failed to update user (${response.status}).`)
+        return
+      }
+    } else {
+      if (data.type === 'passenger') {
+        const userInfo = new UserInfo(data.email, data.name, data.otherId, data.phone, data.status)
+        await passengerSignup(data.name, "password1234", userInfo)
+      } else if (data.type === 'driver') {
+        const userInfo = new UserInfo(data.email, data.name, data.otherId, data.phone)
+        await driverSignup(data.name, "password1234", userInfo)
+      } else if (data.type === 'supervisor') {
+        const userInfo = new UserInfo(data.email, data.name, data.otherId, data.phone)
+        await supervisorSignup(data.name, "password1234", userInfo)
+      } else {
+        // Handle unknown user types
+        console.error(`Unknown user type: ${data.type}`)
+      }
+    }
+    await loadUsers();
     setModal(null)
   }
 
-  function deleteUser() {
-    // TODO: delete on backend once a users endpoint exists.
-    setUsers((all) => all.filter((u) => u.id !== modal.user.id))
+  async function deleteUser() {
+    const response = await deleteUserRequest(modal.user.id)
+    if (response === SKIP_BACKEND) {
+      console.error('Backend API is not configured.')
+      return
+    }
+    if (!response.ok) {
+      console.error(`Failed to delete user (${response.status}).`)
+      return
+    }
+    await loadUsers()
     setModal(null)
   }
 
